@@ -64,7 +64,7 @@
     <version.maven>3.10.2</version.maven>
     <version.sisu>1.1.2</version.sisu>
     <version.slf4j>2.0.20</version.slf4j>
-    <version.junit>5.14.4</version.junit>
+    <version.junit>5.14.5</version.junit>
   </properties>
 
   <dependencyManagement>
@@ -290,7 +290,7 @@
       <dependency>
         <groupId>org.mockito</groupId>
         <artifactId>mockito-core</artifactId>
-        <version>5.24.0</version>
+        <version>5.25.0</version>
       </dependency>
     </dependencies>
   </dependencyManagement>
