@@ -717,9 +717,6 @@ public abstract class StandaloneRuntimeSupport extends RuntimeSupport {
     }
 
     /**
-     * Helper to safely make nullable {@link Path} instances absolute.
-     */
-    /**
      * Returns the explicit override (made absolute) if set, otherwise the path from given property, or {@code null}.
      */
     protected static Path pathOverride(Path override, Map<String, Object> configProperties, String key) {
@@ -730,6 +727,9 @@ public abstract class StandaloneRuntimeSupport extends RuntimeSupport {
         return value != null ? Paths.get(value.toString()).toAbsolutePath() : null;
     }
 
+    /**
+     * Helper to safely make nullable {@link Path} instances absolute.
+     */
     protected static Path safeAbsolute(Path path) {
         if (path == null) {
             return null;
