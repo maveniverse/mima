@@ -586,7 +586,10 @@ public abstract class StandaloneRuntimeSupport extends RuntimeSupport {
                     mirror.getMirrorOf(),
                     mirror.getMirrorOfLayouts());
         }
-        session.setMirrorSelector(mirrorSelector);
+        session.setMirrorSelector(
+                overrides.getMirrorSelectorCustomizer() != null
+                        ? overrides.getMirrorSelectorCustomizer().apply(mirrorSelector)
+                        : mirrorSelector);
 
         DefaultProxySelector proxySelector = new DefaultProxySelector();
         for (Proxy proxy : decrypted.getProxies()) {
@@ -665,7 +668,10 @@ public abstract class StandaloneRuntimeSupport extends RuntimeSupport {
             configProps.put("aether.connector.perms.fileMode." + server.getId(), server.getFilePermissions());
             configProps.put("aether.connector.perms.dirMode." + server.getId(), server.getDirectoryPermissions());
         }
-        session.setAuthenticationSelector(authSelector);
+        session.setAuthenticationSelector(
+                overrides.getAuthenticationSelectorCustomizer() != null
+                        ? overrides.getAuthenticationSelectorCustomizer().apply(authSelector)
+                        : authSelector);
 
         session.setSystemProperties(overrides.getSystemProperties());
         session.setUserProperties(overrides.getUserProperties());

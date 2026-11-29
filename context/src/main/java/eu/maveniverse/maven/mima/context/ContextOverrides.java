@@ -18,10 +18,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
 import org.eclipse.aether.RepositoryListener;
 import org.eclipse.aether.RepositorySystem;
 import org.eclipse.aether.RepositorySystemSession;
 import org.eclipse.aether.artifact.ArtifactType;
+import org.eclipse.aether.repository.AuthenticationSelector;
+import org.eclipse.aether.repository.MirrorSelector;
 import org.eclipse.aether.repository.RemoteRepository;
 import org.eclipse.aether.repository.RepositoryPolicy;
 import org.eclipse.aether.resolution.ArtifactDescriptorPolicy;
@@ -106,6 +109,10 @@ public final class ContextOverrides {
 
     private final TransferListener transferListener;
 
+    private final UnaryOperator<AuthenticationSelector> authenticationSelectorCustomizer;
+
+    private final UnaryOperator<MirrorSelector> mirrorSelectorCustomizer;
+
     private final Path mavenUserHomeOverride;
 
     private final Path userSettingsXmlOverride;
@@ -148,6 +155,8 @@ public final class ContextOverrides {
             final List<String> inactiveProfileIds,
             final RepositoryListener repositoryListener,
             final TransferListener transferListener,
+            final UnaryOperator<AuthenticationSelector> authenticationSelectorCustomizer,
+            final UnaryOperator<MirrorSelector> mirrorSelectorCustomizer,
             final Path mavenUserHomeOverride,
             final Path userSettingsXmlOverride,
             final Path userSettingsSecurityXmlOverride,
@@ -183,6 +192,8 @@ public final class ContextOverrides {
         this.inactiveProfileIds = Collections.unmodifiableList(inactiveProfileIds);
         this.repositoryListener = repositoryListener;
         this.transferListener = transferListener;
+        this.authenticationSelectorCustomizer = authenticationSelectorCustomizer;
+        this.mirrorSelectorCustomizer = mirrorSelectorCustomizer;
         this.mavenUserHomeOverride = mavenUserHomeOverride;
         this.userSettingsXmlOverride = userSettingsXmlOverride;
         this.userSettingsSecurityXmlOverride = userSettingsSecurityXmlOverride;
@@ -348,6 +359,24 @@ public final class ContextOverrides {
     }
 
     /**
+     * Authentication selector customizer, {@code null} if none. Used by standalone runtimes only.
+     *
+     * @since 3.0.3
+     */
+    public UnaryOperator<AuthenticationSelector> getAuthenticationSelectorCustomizer() {
+        return authenticationSelectorCustomizer;
+    }
+
+    /**
+     * Mirror selector customizer, {@code null} if none. Used by standalone runtimes only.
+     *
+     * @since 3.0.3
+     */
+    public UnaryOperator<MirrorSelector> getMirrorSelectorCustomizer() {
+        return mirrorSelectorCustomizer;
+    }
+
+    /**
      * Maven User Home override, of {@code null}.
      *
      * @since 2.4.0
@@ -475,6 +504,8 @@ public final class ContextOverrides {
                 .withInactiveProfileIds(inactiveProfileIds)
                 .repositoryListener(repositoryListener)
                 .transferListener(transferListener)
+                .authenticationSelectorCustomizer(authenticationSelectorCustomizer)
+                .mirrorSelectorCustomizer(mirrorSelectorCustomizer)
                 .withMavenUserHomeOverride(mavenUserHomeOverride)
                 .withUserSettingsXmlOverride(userSettingsXmlOverride)
                 .withUserSettingsSecurityXmlOverride(userSettingsSecurityXmlOverride)
@@ -516,6 +547,8 @@ public final class ContextOverrides {
                 && Objects.equals(inactiveProfileIds, that.inactiveProfileIds)
                 && Objects.equals(repositoryListener, that.repositoryListener)
                 && Objects.equals(transferListener, that.transferListener)
+                && Objects.equals(authenticationSelectorCustomizer, that.authenticationSelectorCustomizer)
+                && Objects.equals(mirrorSelectorCustomizer, that.mirrorSelectorCustomizer)
                 && Objects.equals(mavenUserHomeOverride, that.mavenUserHomeOverride)
                 && Objects.equals(userSettingsXmlOverride, that.userSettingsXmlOverride)
                 && Objects.equals(userSettingsSecurityXmlOverride, that.userSettingsSecurityXmlOverride)
@@ -551,6 +584,8 @@ public final class ContextOverrides {
                 inactiveProfileIds,
                 repositoryListener,
                 transferListener,
+                authenticationSelectorCustomizer,
+                mirrorSelectorCustomizer,
                 mavenUserHomeOverride,
                 userSettingsXmlOverride,
                 userSettingsSecurityXmlOverride,
@@ -612,6 +647,10 @@ public final class ContextOverrides {
         private RepositoryListener repositoryListener = null;
 
         private TransferListener transferListener = null;
+
+        private UnaryOperator<AuthenticationSelector> authenticationSelectorCustomizer = null;
+
+        private UnaryOperator<MirrorSelector> mirrorSelectorCustomizer = null;
 
         private Path mavenUserHomeOverride = null;
 
@@ -858,6 +897,33 @@ public final class ContextOverrides {
         }
 
         /**
+         * Sets a customizer for the {@link AuthenticationSelector}: it receives the selector built from
+         * {@code settings.xml} servers and returns the one to be used (usually wrapping the passed in one as fallback).
+         * Applied by standalone runtimes only, when context is created, before {@link Context#remoteRepositories()}
+         * are calculated; derived contexts inherit the result. Allows {@code null}, means "no customization".
+         *
+         * @since 3.0.3
+         */
+        public Builder authenticationSelectorCustomizer(
+                UnaryOperator<AuthenticationSelector> authenticationSelectorCustomizer) {
+            this.authenticationSelectorCustomizer = authenticationSelectorCustomizer;
+            return this;
+        }
+
+        /**
+         * Sets a customizer for the {@link MirrorSelector}: it receives the selector built from {@code settings.xml}
+         * mirrors and returns the one to be used (usually wrapping the passed in one as fallback). Applied by
+         * standalone runtimes only, when context is created, before {@link Context#remoteRepositories()} are
+         * calculated; derived contexts inherit the result. Allows {@code null}, means "no customization".
+         *
+         * @since 3.0.3
+         */
+        public Builder mirrorSelectorCustomizer(UnaryOperator<MirrorSelector> mirrorSelectorCustomizer) {
+            this.mirrorSelectorCustomizer = mirrorSelectorCustomizer;
+            return this;
+        }
+
+        /**
          * Override for Maven User Home.
          *
          * @since 2.4.0
@@ -998,6 +1064,8 @@ public final class ContextOverrides {
                     inactiveProfileIds,
                     repositoryListener,
                     transferListener,
+                    authenticationSelectorCustomizer,
+                    mirrorSelectorCustomizer,
                     mavenUserHomeOverride,
                     userSettingsXmlOverride,
                     userSettingsSecurityXmlOverride,
