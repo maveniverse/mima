@@ -104,13 +104,19 @@ public abstract class StandaloneRuntimeSupport extends RuntimeSupport {
         configProperties.putAll(userProperties);
         configProperties.putAll(overrides.getConfigProperties());
 
-        Path localRepositoryOverride = safeAbsolute(overrides.getLocalRepositoryOverride());
-        if (localRepositoryOverride == null) {
-            String localRepoPath = (String) configProperties.get("maven.repo.local");
-            if (localRepoPath != null) {
-                localRepositoryOverride = Paths.get(localRepoPath).toAbsolutePath();
-            }
-        }
+        Path localRepositoryOverride =
+                pathOverride(overrides.getLocalRepositoryOverride(), configProperties, "maven.repo.local");
+        // Maven 4 properties; explicit overrides win (security is not here: MIMA uses Maven 3 settings security)
+        Path mavenUserHomeOverride =
+                pathOverride(overrides.getMavenUserHomeOverride(), configProperties, "maven.user.conf");
+        Path userSettingsXmlOverride =
+                pathOverride(overrides.getUserSettingsXmlOverride(), configProperties, "maven.user.settings");
+        Path userToolchainsXmlOverride =
+                pathOverride(overrides.getUserToolchainsXmlOverride(), configProperties, "maven.user.toolchains");
+        Path globalSettingsXmlOverride =
+                pathOverride(overrides.getGlobalSettingsXmlOverride(), configProperties, "maven.installation.settings");
+        Path globalToolchainsXmlOverride = pathOverride(
+                overrides.getGlobalToolchainsXmlOverride(), configProperties, "maven.installation.toolchains");
 
         Path mavenSystemHome = safeAbsolute(overrides.getMavenSystemHomeOverride());
         if (mavenSystemHome == null) {
@@ -128,6 +134,11 @@ public abstract class StandaloneRuntimeSupport extends RuntimeSupport {
                 .userProperties(userProperties)
                 .configProperties(configProperties)
                 .withLocalRepositoryOverride(localRepositoryOverride)
+                .withMavenUserHomeOverride(mavenUserHomeOverride)
+                .withUserSettingsXmlOverride(userSettingsXmlOverride)
+                .withUserToolchainsXmlOverride(userToolchainsXmlOverride)
+                .withGlobalSettingsXmlOverride(globalSettingsXmlOverride)
+                .withGlobalToolchainsXmlOverride(globalToolchainsXmlOverride)
                 .build();
 
         MavenUserHomeImpl mavenUserHomeImpl = defaultMavenUserHome().derive(alteredOverrides);
@@ -709,6 +720,17 @@ public abstract class StandaloneRuntimeSupport extends RuntimeSupport {
                 .collect(toMap(e -> (String) e.getKey(), e -> (String) e.getValue())));
 
         return result;
+    }
+
+    /**
+     * Returns the explicit override (made absolute) if set, otherwise the path from given property, or {@code null}.
+     */
+    protected static Path pathOverride(Path override, Map<String, Object> configProperties, String key) {
+        if (override != null) {
+            return override.toAbsolutePath();
+        }
+        Object value = configProperties.get(key);
+        return value != null ? Paths.get(value.toString()).toAbsolutePath() : null;
     }
 
     /**
