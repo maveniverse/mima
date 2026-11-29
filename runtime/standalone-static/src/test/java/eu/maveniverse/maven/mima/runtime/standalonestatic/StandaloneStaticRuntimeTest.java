@@ -7,12 +7,14 @@
  */
 package eu.maveniverse.maven.mima.runtime.standalonestatic;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 import eu.maveniverse.maven.mima.context.Context;
 import eu.maveniverse.maven.mima.context.ContextOverrides;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Collections;
 import java.util.HashMap;
@@ -118,6 +120,30 @@ public class StandaloneStaticRuntimeTest {
                             .contains(
                                     "User provided static extensions for key org.eclipse.aether.spi.checksums.TrustedChecksumsSource are of wrong type"),
                     e.getMessage());
+        }
+    }
+
+    @Test
+    void maven4UserProperties() {
+        Path userConf = Paths.get("target/maven4-user-conf").toAbsolutePath();
+        Path userSettings = Paths.get("target/maven4-settings.xml").toAbsolutePath();
+        Path explicitToolchains = Paths.get("target/explicit-toolchains.xml").toAbsolutePath();
+        HashMap<String, String> userProperties = new HashMap<>();
+        userProperties.put("maven.user.conf", userConf.toString());
+        userProperties.put("maven.user.settings", userSettings.toString());
+        userProperties.put("maven.user.toolchains", "target/ignored-toolchains.xml");
+
+        StandaloneStaticRuntime runtime = new StandaloneStaticRuntime();
+        try (Context context = runtime.create(ContextOverrides.create()
+                .withUserSettings(true)
+                .userProperties(userProperties)
+                .withUserToolchainsXmlOverride(explicitToolchains)
+                .build())) {
+            assertEquals(userConf, context.mavenUserHome().basedir());
+            assertEquals(userConf.resolve("repository"), context.mavenUserHome().localRepository());
+            assertEquals(userSettings, context.mavenUserHome().settingsXml());
+            // explicit override wins over property
+            assertEquals(explicitToolchains, context.mavenUserHome().toolchainsXml());
         }
     }
 }
