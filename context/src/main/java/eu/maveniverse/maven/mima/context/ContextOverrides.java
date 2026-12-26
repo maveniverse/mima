@@ -274,7 +274,8 @@ public final class ContextOverrides {
     }
 
     /**
-     * Is session offline?
+     * Is session offline? If empty, standalone runtimes use the value from {@code settings.xml} (if user settings are
+     * enabled), while embedded runtime uses the value from Maven session.
      */
     public Optional<Boolean> isOffline() {
         return Optional.ofNullable(offline);
@@ -792,7 +793,8 @@ public final class ContextOverrides {
         }
 
         /**
-         * Sets session offline.
+         * Sets session offline. If set, wins over the value from {@code settings.xml}. Allows {@code null}, means
+         * "not set".
          */
         public Builder offline(Boolean offline) {
             this.offline = offline;
@@ -984,7 +986,7 @@ public final class ContextOverrides {
         }
 
         /**
-         * Overrides Maven Global settings.xml location.
+         * Overrides Maven Global settings.xml location. Used even if there is no Maven System Home discovered.
          *
          * @since 2.3.0
          */

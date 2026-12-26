@@ -149,7 +149,7 @@ public final class Context implements Closeable {
 
     /**
      * Returns HTTP Proxy that Resolver will use, or {@code null}. This configuration may come from user
-     * {@code settings.xml}.
+     * {@code settings.xml}, in which case the password, if encrypted, is decrypted.
      *
      * @since 2.4.0
      */
@@ -168,7 +168,9 @@ public final class Context implements Closeable {
 
     /**
      * Returns a new {@link Context} instance, that is customized using passed in {@link ContextOverrides}, using this
-     * instance as "base".
+     * instance as "base". Settings are not read again: proxies, mirrors, authentication and server configuration (HTTP
+     * headers, timeouts) are inherited from this instance. To alter only some aspects of this instance, create overrides
+     * using {@link #contextOverrides()} and {@link ContextOverrides#toBuilder()}.
      */
     public Context customize(ContextOverrides overrides) {
         if (closed.get()) {
