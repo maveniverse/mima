@@ -36,6 +36,8 @@ import org.apache.maven.execution.MavenExecutionRequest;
 import org.apache.maven.execution.MavenSession;
 import org.apache.maven.rtinfo.RuntimeInformation;
 import org.apache.maven.settings.Proxy;
+import org.apache.maven.settings.crypto.DefaultSettingsDecryptionRequest;
+import org.apache.maven.settings.crypto.SettingsDecrypter;
 import org.codehaus.plexus.PlexusContainer;
 import org.eclipse.aether.DefaultRepositoryCache;
 import org.eclipse.aether.DefaultRepositorySystemSession;
@@ -359,10 +361,19 @@ public final class MavenRuntime extends RuntimeSupport {
                 false); // unmanaged context: close should NOT shut down repositorySystem
     }
 
-    private HTTPProxy toHTTPProxy(Proxy proxy) {
+    // visible for testing
+    HTTPProxy toHTTPProxy(Proxy proxy) {
         if (proxy == null) {
             return null;
         }
+
+        // Maven session carries settings as they were read, passwords may be encrypted
+        final Proxy encrypted = proxy;
+        proxy = new PlexusLookup(plexusContainer)
+                .lookup(SettingsDecrypter.class)
+                .map(d -> d.decrypt(new DefaultSettingsDecryptionRequest(encrypted))
+                        .getProxy())
+                .orElse(encrypted);
 
         HashMap<String, Object> data = new HashMap<>();
         if (proxy.getUsername() != null) {

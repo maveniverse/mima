@@ -168,7 +168,15 @@ public abstract class StandaloneRuntimeSupport extends RuntimeSupport {
         if (managedRepositorySystem()) {
             session.setSystemProperties(overrides.getSystemProperties());
             session.setUserProperties(overrides.getUserProperties());
-            session.setConfigProperties(overrides.getConfigProperties());
+            // config properties discovered at creation (server headers, timeouts, user agent...) are present in session
+            // only, while the rest is present in context overrides as well: carry over the discovered ones
+            Map<String, Object> configProperties = new HashMap<>(overrides.getConfigProperties());
+            context.repositorySystemSession().getConfigProperties().forEach((k, v) -> {
+                if (!context.contextOverrides().getConfigProperties().containsKey(k)) {
+                    configProperties.putIfAbsent(k, v);
+                }
+            });
+            session.setConfigProperties(configProperties);
         }
 
         overrides.isOffline().ifPresent(session::setOffline);
@@ -335,7 +343,9 @@ public abstract class StandaloneRuntimeSupport extends RuntimeSupport {
             Proxy proxy = settings.getActiveProxy();
             HTTPProxy httpProxy = null;
             if (proxy != null) {
-                httpProxy = toHTTPProxy(proxy);
+                httpProxy = toHTTPProxy(settingsDecrypter
+                        .decrypt(new DefaultSettingsDecryptionRequest(proxy))
+                        .getProxy());
             }
 
             // settings: active profiles
@@ -350,7 +360,7 @@ public abstract class StandaloneRuntimeSupport extends RuntimeSupport {
 
             // settings: active profile properties
             // In MIMA there is no "project context", but to support Resolver configuration
-            // via settings.xml (MNG-7590) we push them into user properties.
+            // via settings.xml (MNG-7590) we push them into user and config properties.
             // Note: putIfAbsent used, as if key is present, it means it was added via override already
             HashMap<String, String> profileProperties = new HashMap<>();
             for (Profile profile : activeProfiles) {
@@ -362,8 +372,11 @@ public abstract class StandaloneRuntimeSupport extends RuntimeSupport {
             if (!profileProperties.isEmpty()) {
                 Map<String, String> profileUserProperties = new HashMap<>(alteredOverrides.getUserProperties());
                 profileProperties.forEach(profileUserProperties::putIfAbsent);
+                Map<String, Object> profileConfigProperties = new HashMap<>(alteredOverrides.getConfigProperties());
+                profileProperties.forEach(profileConfigProperties::putIfAbsent);
                 alteredOverrides = alteredOverrides.toBuilder()
                         .userProperties(profileUserProperties)
+                        .configProperties(profileConfigProperties)
                         .build();
             }
 
@@ -381,18 +394,12 @@ public abstract class StandaloneRuntimeSupport extends RuntimeSupport {
                         RemoteRepository.Builder builder = new RemoteRepository.Builder(
                                 repository.getId(), repository.getLayout(), repository.getUrl());
                         if (repository.getReleases() != null) {
-                            builder.setReleasePolicy(new RepositoryPolicy(
-                                    repository.getReleases().isEnabled(),
-                                    RepositoryPolicy.UPDATE_POLICY_DAILY,
-                                    RepositoryPolicy.CHECKSUM_POLICY_WARN));
+                            builder.setReleasePolicy(toRepositoryPolicy(repository.getReleases()));
                         } else {
                             builder.setReleasePolicy(new RepositoryPolicy());
                         }
                         if (repository.getSnapshots() != null) {
-                            builder.setSnapshotPolicy(new RepositoryPolicy(
-                                    repository.getSnapshots().isEnabled(),
-                                    RepositoryPolicy.UPDATE_POLICY_DAILY,
-                                    RepositoryPolicy.CHECKSUM_POLICY_WARN));
+                            builder.setSnapshotPolicy(toRepositoryPolicy(repository.getSnapshots()));
                         } else {
                             builder.setSnapshotPolicy(new RepositoryPolicy(false, null, null));
                         }
@@ -423,6 +430,15 @@ public abstract class StandaloneRuntimeSupport extends RuntimeSupport {
         } catch (Exception e) {
             throw new IllegalStateException("Cannot create context from scratch", e);
         }
+    }
+
+    private static RepositoryPolicy toRepositoryPolicy(org.apache.maven.settings.RepositoryPolicy policy) {
+        return new RepositoryPolicy(
+                policy.isEnabled(),
+                policy.getUpdatePolicy() != null ? policy.getUpdatePolicy() : RepositoryPolicy.UPDATE_POLICY_DAILY,
+                policy.getChecksumPolicy() != null
+                        ? policy.getChecksumPolicy()
+                        : RepositoryPolicy.CHECKSUM_POLICY_WARN);
     }
 
     private HTTPProxy toHTTPProxy(Proxy proxy) {
@@ -456,7 +472,10 @@ public abstract class StandaloneRuntimeSupport extends RuntimeSupport {
         Properties userProperties = new Properties();
         userProperties.putAll(overrides.getUserProperties());
         settingsBuilderRequest.setUserProperties(userProperties);
-        if (mavenSystemHome != null) {
+        if (overrides.getGlobalSettingsXmlOverride() != null) {
+            settingsBuilderRequest.setGlobalSettingsFile(
+                    overrides.getGlobalSettingsXmlOverride().toFile());
+        } else if (mavenSystemHome != null) {
             settingsBuilderRequest.setGlobalSettingsFile(
                     mavenSystemHome.settingsXml().toFile());
         }
@@ -562,7 +581,7 @@ public abstract class StandaloneRuntimeSupport extends RuntimeSupport {
         configProps.put(ConfigurationProperties.INTERACTIVE, false);
         configProps.put("maven.startTime", new Date());
 
-        overrides.isOffline().ifPresent(session::setOffline);
+        session.setOffline(overrides.isOffline().orElse(settings.isOffline()));
 
         overrides.isIgnoreArtifactDescriptorRepositories().ifPresent(session::setIgnoreArtifactDescriptorRepositories);
 
@@ -604,6 +623,9 @@ public abstract class StandaloneRuntimeSupport extends RuntimeSupport {
 
         DefaultProxySelector proxySelector = new DefaultProxySelector();
         for (Proxy proxy : decrypted.getProxies()) {
+            if (!proxy.isActive()) {
+                continue;
+            }
             AuthenticationBuilder authBuilder = new AuthenticationBuilder();
             authBuilder.addUsername(proxy.getUsername()).addPassword(proxy.getPassword());
             proxySelector.add(
